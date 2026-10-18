@@ -84,6 +84,10 @@ class _RotatingImagePageState extends State<RotatingImagePage> {
 Expected result: the gradient is shown wide, scaled to fit a 300 by 300 box. Each tap rotates it a quarter turn clockwise;
 it becomes tall (120 by 240 pixels), then wide again.
 
+For decoded images, `YuvImageWidget.boxFit` defaults to `BoxFit.none`; pass `BoxFit.contain` when the image should fit
+inside its box. `YuvFrameView.fit` defaults to `YuvFrameFit.contain`, so use the explicit decoded-image setting when
+you want both display paths to show the full frame.
+
 Things to know:
 
 - `YuvImageProvider` takes its own copy of the image when decoding starts, so you may change or reuse the image right
@@ -104,8 +108,11 @@ A `YuvFramePresenter` shows one frame at a time:
 - The frame is copied before `present` returns, so you may overwrite and reuse the same `YuvImage` for the next frame.
 - `onFramePresented` fires once per frame that was actually drawn, so a rate computed from it is the display rate, not
   the arrival rate.
-- `YuvFrameView(presenter: ...)` draws the current frame, and nothing before the first one. It keeps the frame's aspect
-  ratio unless you give it a `fit` (`YuvFrameFit.contain` or `cover`) and an `alignment`.
+- `YuvFrameView(presenter: ...)` draws the current frame, and nothing before the first one. Its default fit is
+  `YuvFrameFit.contain` for drawing. With no explicit `fit`, an `AspectRatio` also preserves the upright frame's aspect
+  ratio; with an explicit `fit`, the view uses the available viewport constraints. Select `cover` explicitly to crop.
+  `onGeometryChanged` runs after a frame has a non-zero, finite
+  viewport layout and is not called before the first frame or for a zero/non-finite viewport.
 
 This app produces a new 160 by 90 frame about every 33 ms into one reused image, presents it, and counts the frames the
 presenter dropped.
@@ -213,13 +220,14 @@ final presenter = YuvFramePresenter(useShader: true);
 ```
 
 The shader loads asynchronously. Until it has loaded, or when the platform cannot provide it, frames use the BGRA path;
-`presenter.hasShader` tells you which one is active. With the shader enabled, `presenter.image` is always `null`.
+`presenter.hasShader` reports that the shader is loaded and available, not which path painted the current frame. With the shader enabled, `presenter.image` is always `null`.
 
 Even with a loaded shader a frame uses the BGRA path when its layout cannot be uploaded: a Y plane with `pixelStride`
 other than 1, I420 chroma planes whose U and V strides differ or are neither 1 nor 2, NV12 chroma with a `pixelStride`
 other than 2,
 a packed texture larger than 4096 texels in either dimension, or a BGRA frame (which needs no conversion). The result
-on screen is pixel-equivalent; only the work moves. On Web the shader packs three bytes per texel (alpha stays opaque)
+on screen is pixel-equivalent; only the work moves. The shader uses the same BT.601 limited-range formula as the
+format conversions and does not detect another range or color matrix. On Web the shader packs three bytes per texel (alpha stays opaque)
 because CanvasKit premultiplies sampled colors; this is why the Web results are checked separately in the
 [Web parity evidence](https://github.com/Anfet/yuv_ffi/blob/main/doc/web-parity.md).
 
@@ -248,3 +256,6 @@ Frames can also be rotated or mirrored at draw time, without producing a new ima
 - [Geometry and overlays](https://github.com/Anfet/yuv_ffi/wiki/Geometry-and-overlays): placement, rotation and overlays.
 - [Platforms and troubleshooting](https://github.com/Anfet/yuv_ffi/wiki/Platforms-and-troubleshooting): initialization and Web.
 - [yuv_camera wiki](https://github.com/Anfet/yuv_camera/wiki): a ready-made live camera preview built on the presenter.
+
+Camera `onFramePresented(bool)` callbacks and Device check JSON `shader` use this same availability meaning.
+They do not prove shader paint, even for a frame confirmed as drawn.

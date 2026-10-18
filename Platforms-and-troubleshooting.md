@@ -56,7 +56,7 @@ The README keeps the authoritative requirement and platform status tables
 | Platform | What to know |
 | --- | --- |
 | Android | API 26 or later; ABIs `armeabi-v7a`, `arm64-v8a` and `x86_64`. Android `x86` is not supported. |
-| iOS, macOS | Built into the app (Swift Package Manager or CocoaPods); nothing to configure. The native symbols are linked into the process. |
+| iOS, macOS | Built into the app with Swift Package Manager or CocoaPods dynamic frameworks. CocoaPods supplies roots for all 11 ABI v1 symbols; no manual Runner linker flags are required. Static `use_frameworks! :linkage => :static` passed on an iOS 18.6 simulator in Debug with Firebase Core 3.15.2 (Firebase init, native loading, BGRA copy/rotate). No `use_frameworks!`, macOS static runtime, Release static linkage and other Firebase versions remain unverified. |
 | Windows, Linux | Native FFI backend, built from `src/` with the app; the loader opens `yuv_ffi.dll` or `libyuv_ffi.so` by name. |
 | Web | WASM backend on Flutter's JavaScript and `--wasm` builds, checked in Chrome. See below. |
 
@@ -69,6 +69,9 @@ the README lists what each platform was checked with. Anything not listed there 
   been verified. Safari 16.4 is only a technical minimum for release WASM SIMD, not a tested compatibility claim.
 - Await `YuvFfi.initialize()` before anything else. The module is requested from the app's own assets at
   `assets/packages/yuv_ffi/assets/wasm/yuv_ffi.js` and `.../yuv_ffi.wasm`.
+  The paths are relative, so the browser resolves them against the page's base URL, as in the output of a plain
+  `flutter build web`. `initialize()` takes no path argument. A custom `assetBase`, a CDN or a different origin, and a
+  strict Content-Security-Policy have not been verified and are not claimed.
 - The loaded module defines the capabilities. Use `capabilities.supports(...)` to choose a path; `chromaSwap` is
   supported for NV12 only, as on native.
 - The checked cases and the evidence are in the
@@ -152,3 +155,12 @@ package's `tool/ci/vm.ps1` shows how on Windows). Tests that only create images 
 - [Displaying images](https://github.com/Anfet/yuv_ffi/wiki/Displaying-images): presenter errors and the shader path.
 - [Migration guide](https://github.com/Anfet/yuv_ffi/blob/main/MIGRATION.md): moving from 0.2.4 or the retracted 0.4.0.
 - [yuv_camera wiki](https://github.com/Anfet/yuv_camera/wiki): camera-specific platform notes.
+
+## Verification boundaries
+
+The package allows Flutter 3.44.0 or later. Flutter 3.44.9 is the officially tested and supported version.
+Earlier Flutter 3.44.x patch releases may work, but have not been verified.
+
+Safari, Firefox and mobile Web are unverified. Custom asset placement, CDN hosting and strict
+CSP for the WASM module remain unverified. Static CocoaPods verification is limited to the iOS simulator Debug scenario above.
+Image-operation `--wasm` evidence in Chrome does not establish camera `--wasm` support in `yuv_camera`.
